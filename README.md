@@ -81,7 +81,7 @@ The bundle has the same shape as a normal export and is imported the same way, w
 npx taylortom/at-migrate import
 ```
 
-You'll be asked to point at the export, and for your v1 API URL and auth token. The importer recreates users (prompting you once to map old roles to new ones), migrates theme presets, and imports each course. Each course keeps its original owner and sharing settings, remapped to the newly created users. Existing users and courses are detected and skipped, and progress is saved as it goes — so if an import is interrupted you can re-run it and continue where it left off.
+You'll be asked to point at the export, and for your v1 API URL and auth token. The importer recreates users (prompting you once to map old roles to new ones), migrates theme presets, and imports each course. Each course keeps its original owner and sharing settings, remapped to the newly created users. Existing users are detected and skipped, and each imported course is recorded in `import.json`, so a re-run skips it even once it's handed to an owner who hasn't shared it, and the importing token can no longer see it (courses imported by older versions, with no record, are recognised by title). Progress is saved as it goes, so if an import is interrupted you can re-run it and continue where it left off.
 
 When it finishes you'll see a summary of how many courses succeeded, failed and were skipped, along with any warnings — courses that imported, but with something dropped along the way (an unmappable owner, a share with a user that no longer exists). Warnings are also saved to `import.json`.
 
