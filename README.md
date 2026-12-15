@@ -17,7 +17,7 @@ The two phases talk only through files on disk, so you can export and import on 
 - Local access to your **legacy `adapt_authoring` source tree**, with its dependencies installed (the exporter boots the legacy app to build courses).
 - Access to the legacy installation's **MongoDB** (the tool reads the connection string from its `conf/config.json`).
 - For import: the URL of your **v1 `adapt-authoring` API** and an **auth token** for a user who can assign every role you map users to. v1 only lets a user assign the roles their own role manages, and never one granting scopes the token lacks — so a super user's token (which can't carry the super scope) can't assign roles at all. Use an unscoped token from an account whose role manages the target roles (e.g. one that can assign site administrators). The import checks this before it writes anything, offers only the roles the token can assign, and stops if it can assign none.
-- The import uploads each course to the v1 API, so it can run on any machine that can reach it. Check the target accepts uploads as large as your biggest course zip (v1's `importMaxFileSize`, default 1GB, and any proxy in front of it).
+- The import uploads each course to the v1 API, so it can run on any machine that can reach it. Each course is sent in pieces no bigger than the target's `uploadChunkSize` (10MB by default), so a proxy's request size limit (Cloudflare's, say) doesn't apply, and a piece that fails is resent from where the upload got to. The whole course must still fit v1's `importMaxFileSize` (default 1GB). A v1 older than chunked uploads takes each course in one request, so there any proxy in front of it must accept your biggest course zip.
 
 ## Usage
 
@@ -37,6 +37,7 @@ npx taylortom/at-migrate <action> [flags]
 |-----------------|-------------------|-------------------------------------------------------------------|
 | `--debug`       | `export`,`import` | Verbose logging and full stack traces on error.                   |
 | `--limit=<n>`   | `export`,`import` | Process at most `n` courses (handy for a trial run).              |
+| `--verify=<n>`  | `import`          | After importing, test-build `n` imported courses at random (default 5), `all` of them, or none with `0`. |
 | `--no-courses`  | `export`          | Export metadata only; skip building the course `.zip` files.      |
 | `--url=<url>`   | `export-remote`   | The legacy site's URL.                                            |
 | `--credentials=<file>` | `export-remote` | A JSON file holding `email` and `password` (or set `AT_MIGRATE_EMAIL`/`AT_MIGRATE_PASSWORD`). |
@@ -83,6 +84,8 @@ npx taylortom/at-migrate import
 You'll be asked to point at the export, and for your v1 API URL and auth token. The importer recreates users (prompting you once to map old roles to new ones), migrates theme presets, and imports each course. Each course keeps its original owner and sharing settings, remapped to the newly created users. Existing users and courses are detected and skipped, and progress is saved as it goes — so if an import is interrupted you can re-run it and continue where it left off.
 
 When it finishes you'll see a summary of how many courses succeeded, failed and were skipped, along with any warnings — courses that imported, but with something dropped along the way (an unmappable owner, a share with a user that no longer exists). Warnings are also saved to `import.json`.
+
+It then checks a sample of the imported courses build, not just import: each is built as a preview on the target (the same build a preview runs, which leaves nothing behind), and the summary reports how many built and why any didn't. A course that builds but is missing assets is warned about, as a publish would fail on it. Use `--verify` to build more, all or none, and see `verification` in `import.json` for the results. Re-running an import that's already finished, and choosing Continue, imports nothing new but builds a fresh sample.
 
 ---
 
