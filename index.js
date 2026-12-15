@@ -16,6 +16,8 @@ async function run() {
   
   const IS_DEBUG = flags.includes('--debug');
   const LIMIT = flags.find(f => f.startsWith('--limit='))?.replace('--limit=', '');
+  // how many imported courses to test-build once an import finishes: a number, or 'all'
+  const VERIFY = flags.find(f => f.startsWith('--verify='))?.replace('--verify=', '') ?? '5';
   
   console.log(`##`);
   console.log(`## at-migrate v${version}`);
@@ -50,7 +52,7 @@ async function run() {
         await runExport({ sourcePath, IS_DEBUG, LIMIT, exportCourses: !flags.includes('--no-courses') });
         break;
       case 'import':
-        await runImport({ sourcePath, IS_DEBUG, LIMIT });
+        await runImport({ sourcePath, IS_DEBUG, LIMIT, VERIFY });
         break;
       default:
         throw new Error('Invalid action');
@@ -121,9 +123,15 @@ async function runRemoteExport({ flags, IS_DEBUG, LIMIT }) {
 }
 
 async function runImport(options) {
+  const verifyAll = options.VERIFY === 'all';
+  if(!verifyAll && !(Number.isInteger(Number(options.VERIFY)) && Number(options.VERIFY) >= 0)) {
+    throw new Error(`--verify must be a whole number or 'all', not '${options.VERIFY}'`);
+  }
   const importer = new Importer(options);
   await importer.init();
   const { success, error, skip, warn } = await importer.run();
+  const verified = verifyAll || Number(options.VERIFY) > 0 ? await importer.verifyCourses(verifyAll ? 'all' : Number(options.VERIFY)) : [];
+  const failedBuilds = verified.filter(v => !v.success);
   console.log(``);
   console.log(`##`);
   console.log(`## Import completed.`);
@@ -132,6 +140,8 @@ async function runImport(options) {
   console.log(`## Error: ${error.length}`);
   console.log(`## Skipped: ${skip.length}`);
   console.log(`## Warnings: ${warn.length}`);
+  if(verified.length) console.log(`## Builds verified: ${verified.length - failedBuilds.length}/${verified.length}`);
+  failedBuilds.forEach(v => console.log(`## × ${v.courseTitle} (${v.targetId}) failed to build: ${v.error}`));
   if(warn.length) {
     // these courses imported, but with something dropped along the way, so list them out:
     // a warning buried in the log of a long run is easy to miss
